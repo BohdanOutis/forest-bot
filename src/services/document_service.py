@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional, List, Tuple
 
-from sqlalchemy import select, func, distinct
+from sqlalchemy import select, func, distinct, update, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
@@ -180,24 +180,24 @@ async def get_user_documents(tg_id: int, session: AsyncSession) -> List[Document
     return docs
 
 
-async def delete_user_document(doc_id: int, session: AsyncSession) -> Document:
+async def delete_user_document(doc_id: int, tg_id: int, session: AsyncSession) -> bool:
     log = logger.bind()
     log.info("deleting_document_started")
     
-    query = select(Document).where(Document.id == doc_id, Document.is_active == True)
-    result = await session.execute(query)
-    doc = result.scalars().first()
-
-    if not doc:
-        log.info("document_not_found")
-        return None
-    
-    doc.is_active = False
+    result = await session.execute(
+        update(Document)
+        .where(
+            Document.id == doc_id,
+            Document.is_active.is_(True),
+            Document.source == "telegram",
+            Document.uploaded_by_tg_id == tg_id,
+        )
+        .values(is_active=False)
+    )
     await session.commit()
-    await session.refresh(doc)
+    log.info("deliting_document_completed", doc_id=doc_id)
+    return result.rowcount == 1
 
-    log.info("deliting_document_completed", doc_id=doc.id)
-    return doc
 
 
 async def get_active_documents(session: AsyncSession) -> List[Document]:
@@ -220,9 +220,8 @@ async def get_active_documents_by_location(session: AsyncSession, target_locatio
     log.info("fetching_active_documents_by_location_started")
 
     query = (
-        select(Document)
-        .where(Document.is_active == True, Document.location == target_location)
-        .order_by(Document.uploaded_at.desc())
+        Document.is_active == True,
+        or_(Document.location == target_location, Document.priority == 2)
     )
     result = await session.execute(query)
     docs = list(result.scalars().all())

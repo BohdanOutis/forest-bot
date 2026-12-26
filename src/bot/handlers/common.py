@@ -48,14 +48,10 @@ async def process_delete_document(callback: CallbackQuery, session: AsyncSession
     doc_id = int(callback.data.split(":")[1])
     user_id = callback.from_user.id
 
-    doc = await delete_user_document(doc_id, session)
+    doc = await delete_user_document(doc_id, user_id, session)
 
     if not doc:
         await callback.answer("❌ Цей документ уже видалений або не існує.", show_alert=True)
-        return
-
-    if doc.source == "google_drive" or (doc.uploaded_by_tg_id and doc.uploaded_by_tg_id != user_id):
-        await callback.answer("⛔ Ти можеш видаляти лише власні документи! Документи «Лісового архіву» недоторканні.", show_alert=True)
         return
 
     await callback.message.edit_text(

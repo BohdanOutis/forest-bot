@@ -54,7 +54,9 @@ async def handle_text_question(
 
 @router.message(QuestionLocationSG.waiting_for_location, F.text, ~F.text.startswith("/"))
 async def process_location_response(message: Message, session: AsyncSession, state: FSMContext):
-    target_location = message.text.strip()
+    reply = message.text.strip()
+    locations = await get_available_locations(session)
+    target_location = await analyze_question(reply, locations) or reply
     
     data = await state.get_data()
     user_question = data.get("pending_question")
@@ -72,6 +74,7 @@ async def process_and_answer_question(message: Message, session: AsyncSession, u
     user_id = message.from_user.id
     log = logger.bind(user_id=user_id, question_preview=user_question[:80])
     log.info("handle_text_question_received")
+
     # 1. Зберігаємо питання в MessageHistory
     user_msg_entry = MessageHistory(
         tg_id=user_id,
@@ -98,7 +101,10 @@ async def process_and_answer_question(message: Message, session: AsyncSession, u
     log.info("recent_history_retrieved", history_count=len(context_history))
 
     # 3. Шукаємо документи для конкретної локації
-    is_special_advice_available = True
+    active_docs = await get_active_documents_by_location(session, target_location)
+    is_special_advice_available = any(d.location == target_location for d in active_docs)
+    if not is_special_advice_available:
+        active_docs = await get_active_documents(session)
     active_docs = await get_active_documents_by_location(session, target_location)
     if not active_docs:
         # Якщо специфічних документів немає — беремо всі документи

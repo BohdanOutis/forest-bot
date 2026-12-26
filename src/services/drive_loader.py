@@ -9,6 +9,8 @@ from src.services.file_parser import extract_text, OCRUnavailableError
 from src.services.groq_service import analyze_document
 from src.services.document_service import save_or_update_document
 
+from src.core.exceptions import AnalysisError
+
 logger = structlog.get_logger(__name__)
 
 # Директорія із початковими документами (seed) у корені проєкту
@@ -49,10 +51,11 @@ async def _process_seed_file(session: AsyncSession, file_path: Path) -> None:
 
     # 2. Визначення теми й локації
     try:
-        topic, location, priority = await analyze_document(text, raise_on_error=True)
-    except Exception as e:
+        topic, location, priority = await analyze_document(text)
+    except AnalysisError as e:
         log.warning("seed_file_deferred_analysis_failed", error=str(e))
         return "deferred"
+    
     if not location:
         location = "лісовий архів"
 

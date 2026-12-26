@@ -12,6 +12,8 @@ from src.services.file_parser import extract_text
 from src.services.groq_service import analyze_document
 from src.services.document_service import save_or_update_document
 
+from src.core.exceptions import AnalysisError
+
 logger = structlog.get_logger(__name__)
 router = Router(name="document_upload")
 
@@ -83,7 +85,13 @@ async def handle_document_message(
             return
 
         # 4. Аналіз через Groq
-        topic, location, priority = await analyze_document(text)
+        try:
+            topic, location, priority = await analyze_document(text)
+        except AnalysisError:
+            log.warning("analyze_document_failed", error=str(e))
+            await wait_msg.edit_text("⚠️ Не вдалося проаналізувати документ. Спробуй ще раз трохи пізніше.")
+            return
+
         log.info("document_analyzed", topic=topic, location=location)
 
         # 5. Розгалуження за наявністю локації

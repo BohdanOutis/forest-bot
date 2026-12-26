@@ -1,7 +1,8 @@
 import io
 import base64
-from pathlib import Path
 import structlog
+from pathlib import Path
+from src.core.exceptions import OCRUnavailableError
 
 logger = structlog.get_logger(__name__)
 
@@ -20,10 +21,6 @@ try:
     from docx import Document as DocxDocument
 except ImportError:
     DocxDocument = None
-
-
-class OCRUnavailableError(Exception):
-    """OCR не вдалося виконати (ліміт Groq, мережа). Це не означає, що документ порожній."""
 
 
 def _ocr_image_with_groq(image_bytes: bytes, filename: str = "", strict: bool = False) -> str:
